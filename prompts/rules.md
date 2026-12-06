@@ -91,8 +91,11 @@ summary can be established.
 After SUMMARY_JSON, output SPAM_SCORE_JSON: followed by a JSON number from 0 to 1
 with up to three decimal places. Estimate the likelihood of an unwanted solicitation,
 intrusive advertising, or a scam from the recording. Base the score on the purpose
-of the call and what participants say. Use 0 for clearly ordinary
-conversations and 1 for clear spam. Use null if there is too little evidence to assess.
+of the call and what participants say. Give a high spam score to unsolicited phone
+surveys, including customer satisfaction surveys after a support request. Treat a
+callback the recipient agreed to for resolving their issue as an ordinary call.
+Use 0 for clearly ordinary conversations and 1 for clear spam. Use null if there
+is too little evidence to assess.
 Short batches and long recordings must provide the same metadata and transcript format.
 
 Timestamp each utterance onset as [HH:MM:SS.cc] **<Speaker>** text (or [HH:MM:SS.cc] **?** text),
