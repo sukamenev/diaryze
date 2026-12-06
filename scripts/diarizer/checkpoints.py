@@ -71,7 +71,8 @@ class LongCheckpoint:
             del self.parts[key]
 
     # Write the accepted part and updated checkpoint atomically.
-    def save(self, number, *, speakers, lines, model, summary, warning=None, voice_sample=None):
+    def save(self, number, *, speakers, lines, model, summary,
+             spam_score=None, warning=None, voice_sample=None):
         """Store one accepted part atomically, invalidating any later parts."""
         self.drop_from(number)
         self.parts[number] = {
@@ -79,6 +80,7 @@ class LongCheckpoint:
             "lines": [list(line) for line in lines],
             "model": model,
             "summary": summary,
+            "spam_score": spam_score,
             "warning": warning,
             "voice_sample": voice_sample,
         }

@@ -199,4 +199,5 @@ def build_part_prompt(item: dict, part: dict, people: dict, orgs: dict, is_first
                               speakers=json.dumps(speaker_context or {}, ensure_ascii=False))
     return load_prompt('part-next.md', **common, context=context, part_number=part['part'],
                        overlap_seconds=part.get('overlap_ms', 15000) / 1000,
-                       previous_summary=json.dumps(item.get('summary'), ensure_ascii=False))
+                       previous_summary=json.dumps(item.get('summary'), ensure_ascii=False),
+                       previous_spam_score=json.dumps(item.get('spam_score')))

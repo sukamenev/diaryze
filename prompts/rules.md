@@ -86,7 +86,13 @@ do NOT assign the owner's `person` ID. Never leave the phone owner under generic
 After SPEAKERS_JSON, output SUMMARY_JSON: followed by a valid JSON string containing
 at most 20 whitespace-separated words. Describe the subject, outcome, or agreement.
 Avoid generic filler and do not invent facts. Output SUMMARY_JSON: null if no useful
-summary can be established. Do not estimate spam_score in this task; it remains null.
+summary can be established.
+
+After SUMMARY_JSON, output SPAM_SCORE_JSON: followed by a JSON number from 0 to 1
+with up to three decimal places. Estimate the likelihood of an unwanted solicitation,
+intrusive advertising, or a scam from the recording. Base the score on the purpose
+of the call and what participants say. Use 0 for clearly ordinary
+conversations and 1 for clear spam. Use null if there is too little evidence to assess.
 Short batches and long recordings must provide the same metadata and transcript format.
 
 Timestamp each utterance onset as [HH:MM:SS.cc] **<Speaker>** text (or [HH:MM:SS.cc] **?** text),

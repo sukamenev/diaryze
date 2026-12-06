@@ -304,16 +304,17 @@ class GeneralPipelinePolicyTests(TemporaryArchive):
         self.assertEqual(self.stats.models.remaining('first'), 0)
         self.assertEqual(self.stats.done, 1)
 
-    # Check that a replacement session receives previous speakers and summary for a later part.
-    def test_switching_later_long_part_restores_speakers_and_previous_summary(self):
+    # Check that a replacement session receives earlier speakers, summary, and spam score.
+    def test_switching_later_long_part_restores_previous_context(self):
         item = self.item('long.m4a', duration=20000)
         item['parts'] = [
             {'part': 1, 'path': 'one.wav', 'duration_ms': 10000, 'offset_ms': 0},
             {'part': 2, 'path': 'two.wav', 'duration_ms': 10000, 'offset_ms': 10000},
         ]
-        first = REPLY + '\nSUMMARY_JSON: "Обсудили плотность бумаги."'
+        first = REPLY + '\nSUMMARY_JSON: "Обсудили плотность бумаги."\nSPAM_SCORE_JSON: 0.3'
+        second = REPLY + '\nSPAM_SCORE_JSON: 0.25'
         with mock.patch.object(pipeline, 'run_agy', side_effect=[
-            envelope(first), failure('HTTP 502 Bad Gateway'), envelope(REPLY),
+            envelope(first), failure('HTTP 502 Bad Gateway'), envelope(second),
         ]) as run:
             pipeline.process_long_item(item, self.args, {}, {}, self.stats)
         self.assertEqual([c.args[1] for c in run.call_args_list], ['first', 'first', 'second'])
@@ -322,7 +323,26 @@ class GeneralPipelinePolicyTests(TemporaryArchive):
         self.assertIn('Known speakers from earlier parts', prompt)
         self.assertIn('Собеседник', prompt)
         self.assertIn('Обсудили плотность бумаги.', prompt)
-        self.assertIn('[00:00:11.00]', Path(item['target_md']).read_text())
+        self.assertIn('Earlier spam score: 0.3', prompt)
+        md = Path(item['target_md']).read_text(encoding='utf-8')
+        self.assertIn('[00:00:11.00]', md)
+        self.assertEqual(yaml.safe_load(md.split('---', 2)[1])['spam_score'], 0.25)
+
+    # Check that batch scores are isolated, rounded, and validated without extra requests.
+    def test_batch_saves_valid_spam_scores(self):
+        scores = [('0.0', 0.0), ('0.9876', 0.988), ('1.1', None), ('null', None)]
+        items = [self.item(f'call-{number}.m4a') for number, _ in enumerate(scores, 1)]
+        batch = '\n'.join(
+            f'=== ITEM {number} ===\n{REPLY}\nSPAM_SCORE_JSON: {value}'
+            for number, (value, _) in enumerate(scores, 1)
+        )
+        with mock.patch.object(pipeline, 'run_agy', return_value=envelope(batch)) as run:
+            pipeline.process_short_batch(items, self.args, {}, {}, self.stats)
+        self.assertEqual(run.call_count, 1)
+        self.assertIn('SPAM_SCORE_JSON:', run.call_args.args[0])
+        for item, (_, expected) in zip(items, scores, strict=True):
+            md = Path(item['target_md']).read_text(encoding='utf-8')
+            self.assertEqual(yaml.safe_load(md.split('---', 2)[1])['spam_score'], expected)
 
     # Check that a partial batch retries just the recording that failed.
     def test_partial_batch_retries_only_failed_file(self):
@@ -340,7 +360,7 @@ class GeneralPipelinePolicyTests(TemporaryArchive):
 
     # Check that a usable earlier response can be salvaged after other models refuse.
     def test_usable_response_can_be_salvaged_after_other_models_refuse_content(self):
-        late = REPLY.replace('00:00:01.00', '00:00:08.00')
+        late = REPLY.replace('00:00:01.00', '00:00:08.00') + '\nSPAM_SCORE_JSON: 0.98'
         item = self.item('late.m4a')
         with mock.patch.object(pipeline, 'run_agy', side_effect=[
             envelope(late), envelope(late), failure('content safety filters'), failure('content safety filters'),
@@ -348,6 +368,7 @@ class GeneralPipelinePolicyTests(TemporaryArchive):
             pipeline.process_short_batch([item], self.args, {}, {}, self.stats)
         meta = yaml.safe_load(Path(item['target_md']).read_text().split('---', 2)[1])
         self.assertEqual(meta['model'], 'first')
+        self.assertEqual(meta['spam_score'], 0.98)
         self.assertIn('Сохранено после сбоя', meta['notes'])
 
     # Check that the explicit quota-stop option halts processing.

@@ -7,6 +7,8 @@ from 00:00:00.00 through $part_duration. Do not add the part's global offset.
 If no speech is audible, use NO_SPEECH instead of utterance lines.
 SUMMARY_JSON must summarize the WHOLE recording heard so far, incorporating the
 earlier summary and the new part, at most 20 words.
+SPAM_SCORE_JSON must assess the whole recording heard so far. Update the earlier
+score using the new audio and the earlier context.
 
 $voice_reference
 
@@ -16,3 +18,4 @@ This is part $part_number of the same recording. It overlaps the previous part b
 approximately $overlap_seconds seconds. This part lasts $part_duration
 ($part_duration_ms ms). Read `$path` using read_file.
 Earlier summary: $previous_summary
+Earlier spam score: $previous_spam_score

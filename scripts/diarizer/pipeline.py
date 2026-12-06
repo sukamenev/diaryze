@@ -22,7 +22,7 @@ from .prompts import build_batch_prompt, build_part_prompt
 from .runtime import FORCE_STOP_EVENT, STOP_EVENT
 from .console import completed, emit
 from .diagnostics import record
-from .catalog_fields import response_summary
+from .catalog_fields import response_json_field, valid_spam_score, valid_summary
 from .prompt_files import load_prompt
 from .ui import tr
 from .voice_samples import owner_reference, voice_sample_value
@@ -34,15 +34,22 @@ from .transcript import (
 )
 
 
-# Save valid model summary metadata without disrupting transcription on parse errors.
-def capture_summary(item, raw):
-    try:
-        found, summary = response_summary(raw)
-        if found:
-            item['summary'] = summary
-    except (ValueError, TypeError) as exc:
-        # Invalid optional metadata must not trigger re-transcription of the audio.
-        record('summary_error', items=[item], error=exc, response=raw)
+# Capture summary and spam metadata independently of transcript validation.
+def capture_response_fields(item, raw):
+    # A score must describe the audio covered by the current reply.
+    item['spam_score'] = None
+    for key, field, validate in (
+        ('summary', 'SUMMARY_JSON', valid_summary),
+        ('spam_score', 'SPAM_SCORE_JSON', valid_spam_score),
+    ):
+        try:
+            found, value = response_json_field(raw, field)
+            if found:
+                item[key] = validate(value)
+        except (ValueError, TypeError) as exc:
+            record(f'{key}_error', items=[item], error=exc, response=raw)
+    if item['spam_score'] is not None:
+        item['spam_score'] = round(item['spam_score'], 3)
 
 
 # Record a terminal model refusal in the manifest and run statistics.
@@ -218,7 +225,7 @@ def _request(prompt, model, args, stats, items, *, conversation_id=None, **detai
 
 # Parse and validate a model reply as a transcript.
 def _render_reply(item, raw, model, people, orgs, *, salvage=False, reason=""):
-    capture_summary(item, raw)
+    capture_response_fields(item, raw)
     speakers, lines, no_speech = parse_speakers_and_lines(raw)
     return validate_and_render_md(
         item, speakers, lines, no_speech, model, people, orgs, salvage=salvage,
@@ -259,7 +266,8 @@ def _restore_part(item, part, saved, model, people, orgs):
         lines.append((min(part['duration_ms'], max(0, local_ms)), speaker, text))
     # Reconcile voice sample provenance when combining restored and new parts.
     validate_and_render_md(
-        dict(item, duration_ms=part['duration_ms'], summary=saved.get('summary'), voice_sample=None),
+        dict(item, duration_ms=part['duration_ms'], summary=saved.get('summary'),
+             spam_score=saved.get('spam_score'), voice_sample=None),
         speakers, lines, not lines, model, people, orgs,
         salvage=bool(saved.get('warning')), register_catalog=None,
     )
@@ -270,7 +278,7 @@ def _restore_part(item, part, saved, model, people, orgs):
 def _request_part(item, part, args, people, orgs, stats, attempts, chain,
                   model_idx, conv_id, home, speakers, reference):
     """Recognize one part, returning its data and the updated session state."""
-    prompt_item = dict(item)  # Keep the previous-part summary across model switches.
+    prompt_item = dict(item)  # Keep previous-part metadata across model switches.
     item['summary'] = None
     repair_prompt = None
     attempt = 0
@@ -305,11 +313,11 @@ def _request_part(item, part, args, people, orgs, stats, attempts, chain,
                 repair_prompt = None
                 attempt = 0
                 continue
-            capture_summary(item, text)
+            capture_response_fields(item, text)
             try:
                 sp, plines, no_speech = parse_speakers_and_lines(text)
                 if plines:
-                    candidate = (sp, plines, cur_model, item.get('summary'))
+                    candidate = (sp, plines, cur_model, item.get('summary'), item['spam_score'])
                 validate_and_render_md(
                     dict(item, duration_ms=part['duration_ms']), _merge_part_speakers(speakers or {}, sp or {}),
                     plines, no_speech, cur_model, people, orgs,
@@ -335,7 +343,7 @@ def _request_part(item, part, args, people, orgs, stats, attempts, chain,
     except ModelTaskFailed as exc:
         if candidate is None:
             raise
-        sp, plines, used_model, item['summary'] = candidate
+        sp, plines, used_model, item['summary'], item['spam_score'] = candidate
         warning = f"Часть {part['part']}: {exc} (сохранено с подрезанием)."
         return sp, plines, used_model, warning, model_idx, conv_id, home
 
@@ -409,6 +417,7 @@ def process_long_item(item: dict, args, people: dict, orgs: dict, stats: Stats) 
                 saved = checkpoint.get(number)
                 used_model = saved.get('model') or used_model
                 item['summary'] = saved.get('summary')
+                item['spam_score'] = saved.get('spam_score')
                 warning = saved.get('warning')
                 voice_sample = saved.get('voice_sample')
             else:
@@ -418,7 +427,8 @@ def process_long_item(item: dict, args, people: dict, orgs: dict, stats: Stats) 
                     model_idx, conv_id, home, speakers, reference)
                 voice_sample = new_voice_sample
                 checkpoint.save(number, speakers=sp, lines=plines, model=used_model,
-                                summary=item.get('summary'), warning=warning, voice_sample=voice_sample)
+                                summary=item.get('summary'), spam_score=item['spam_score'],
+                                warning=warning, voice_sample=voice_sample)
             voice_samples.add(voice_sample)
             if warning:
                 part_warnings.append(warning)

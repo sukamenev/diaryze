@@ -25,7 +25,7 @@ def valid_summary(value):
 def valid_spam_score(value):
     if value is None:
         return None
-    if type(value) not in (int, float) or not math.isfinite(value) or not 0 <= value <= 1:
+    if type(value) not in (int, float) or not 0 <= value <= 1:
         raise ValueError('spam_score must be a finite number from 0 to 1 or null')
     return value
 
@@ -47,15 +47,16 @@ def body_summary(body):
     return ' '.join(match[1].split()) if match else None
 
 
-# Extract and validate the summary supplied by the model.
-def response_summary(raw):
-    values = [line.strip().split(':', 1)[1].strip() for line in raw.splitlines()
-              if line.strip().startswith('SUMMARY_JSON:')]
+# Extract one JSON metadata field supplied by the model.
+def response_json_field(raw, field):
+    prefix = f'{field}:'
+    values = [line.strip().removeprefix(prefix) for line in raw.splitlines()
+              if line.strip().startswith(prefix)]
     if not values:
         return False, None
     if len(values) != 1:
-        raise ValueError('Multiple SUMMARY_JSON lines')
-    return True, valid_summary(json.loads(values[0]))
+        raise ValueError(f'Multiple {field} lines')
+    return True, json.loads(values[0])
 
 
 # Add missing root metadata while preserving existing YAML and transcript text.

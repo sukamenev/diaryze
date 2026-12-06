@@ -477,11 +477,12 @@ class CheckpointTests(TemporaryArchive):
         return item
 
     # Store the first accepted segment in a checkpoint for resume tests.
-    def save_first_part(self, checkpoint, voice_sample=None):
+    def save_first_part(self, checkpoint, voice_sample=None, spam_score=None):
         checkpoint.save(1,
                         speakers={"Собеседник": {"person": None, "note": "Не представился."}},
                         lines=[[1000, "Собеседник", "Привет."]],
-                        model="first", summary="Обсудили бумагу.", voice_sample=voice_sample)
+                        model="first", summary="Обсудили бумагу.",
+                        voice_sample=voice_sample, spam_score=spam_score)
 
     # Check that a saved first part is reused and the checkpoint removed after publication.
     def test_resumes_from_saved_part_and_discards_checkpoint(self):
@@ -491,6 +492,7 @@ class CheckpointTests(TemporaryArchive):
         saved = json.loads(checkpoint.path.read_text(encoding="utf-8"))
         self.assertNotIn("no_speech", saved["parts"]["1"])
         del saved["parts"]["1"]["voice_sample"]
+        del saved["parts"]["1"]["spam_score"]
         checkpoint.path.write_text(json.dumps(saved), encoding="utf-8")
 
         second = ('SPEAKERS_JSON: {"Собеседник": {"person": null, "note": "Не представился."}}\n'
@@ -505,25 +507,31 @@ class CheckpointTests(TemporaryArchive):
         md = Path(item["target_md"]).read_text(encoding="utf-8")
         self.assertIn("[00:00:01.00] **Собеседник** Привет.", md)
         self.assertIn("[00:00:12.00] **Собеседник** Продолжение.", md)
-        self.assertIsNone(yaml.safe_load(md.split("---", 2)[1])["voice_sample"])
+        meta = yaml.safe_load(md.split("---", 2)[1])
+        self.assertIsNone(meta["voice_sample"])
+        self.assertIsNone(meta["spam_score"])
         self.assertEqual(stats.done, 1)
         self.assertFalse(checkpoint.path.exists())
 
-    # Keep a shared voice reference when resuming a recording processed with that sample.
+    # Restore a shared voice reference and the earlier spam score after interruption.
     def test_resumes_with_the_same_voice_sample(self):
         item = self.long_item()
         label = "ivanov_ivan/phone/confirmed/2025-03-14_01.flac"
         reference = self.root / "00_Diaryze_Data/voice_samples" / label
         reference.parent.mkdir(parents=True)
         reference.write_bytes(b"approved fixture")
-        self.save_first_part(checkpoints.LongCheckpoint(item), voice_sample=label)
+        self.save_first_part(checkpoints.LongCheckpoint(item), voice_sample=label, spam_score=0.1)
+        reply = REPLY + '\nSPAM_SCORE_JSON: 0.02'
         with mock.patch.object(pipeline, "owner_reference", return_value={"person": "ivanov_ivan", "file": str(reference)}), \
-                mock.patch.object(pipeline, "run_agy", return_value=envelope(REPLY)) as run, \
+                mock.patch.object(pipeline, "run_agy", return_value=envelope(reply)) as run, \
                 mock.patch.object(pipeline, "agy_forget"), contextlib.redirect_stdout(io.StringIO()):
             pipeline.process_long_item(item, self.args(), {}, {}, pipeline.Stats())
         self.assertIn(str(reference), run.call_args.args[0])
+        self.assertIn("Earlier spam score: 0.1", run.call_args.args[0])
         md = Path(item["target_md"]).read_text(encoding="utf-8")
-        self.assertEqual(yaml.safe_load(md.split("---", 2)[1])["voice_sample"], label)
+        meta = yaml.safe_load(md.split("---", 2)[1])
+        self.assertEqual(meta["voice_sample"], label)
+        self.assertEqual(meta["spam_score"], 0.02)
 
     # Redo parts that used a sample when the recording is resumed without samples.
     def test_without_samples_reprocesses_a_checkpoint_with_a_reference(self):
