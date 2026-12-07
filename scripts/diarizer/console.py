@@ -194,9 +194,11 @@ def render_progress(stats, palette, *, clock=False):
             parts.append(palette.paint(f"{tr(label)} {stats[key]}", color))
     if stats.get('failed_files'):
         parts.append(palette.paint(tr("still pending after errors {count}", count=stats["failed_files"]), "1;31"))
-    tokens = ", ".join(field(label, f"{stats[key] // 1000}k") for label, key in (
-        ("input", "tok_in"), ("cache", "tok_cache"), ("output", "tok_out")))
-    parts.append(palette.dim(tr("tokens:")) + " " + tokens)
+    uncached = field("uncached", f"{stats['tok_in'] // 1000}k")
+    cached = field("cached", f"{stats['tok_cache'] // 1000}k")
+    output = field("output", f"{stats['tok_out'] // 1000}k")
+    input_label = palette.dim(tr("input"))
+    parts.append(f"{palette.dim(tr('tokens:'))} {input_label} ({uncached}, {cached}), {output}")
     return " · ".join(parts)
 
 

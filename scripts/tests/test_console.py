@@ -79,7 +79,7 @@ class ConsoleTests(unittest.TestCase):
         self.assertIn(self.item["target_md"], text.splitlines()[0])
         self.assertIn("3.1 min · S1: Лена · S2: ivanov_sergey", text)
         self.assertIn("Done 1 · queued 1235 · audio total 3.1 min · x9.1", text)
-        self.assertIn("tokens: input 7k, cache 0k, output 5k", text)
+        self.assertIn("tokens: input (uncached 7k, cached 0k), output 5k", text)
         for absent in ("=", "m/h", "\x1b", "skipped", "refused", "errors"):
             self.assertNotIn(absent, text)
 
@@ -92,6 +92,7 @@ class ConsoleTests(unittest.TestCase):
         self.assertIn("Готово 1", text)
         self.assertIn("Участники: частично", text)
         self.assertIn("Review note from the transcript.", text)
+        self.assertIn("токены: вход (без кэша 7k, из кэша 0k), выход 5k", text)
         self.assertIn(self.item["target_md"], text)
 
     # Check that counters and notes are visible within the standard completion block.
