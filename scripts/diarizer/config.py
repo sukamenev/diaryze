@@ -44,7 +44,7 @@ def use_archive(root):
 
 # User-adjustable defaults. CLI options override the corresponding values.
 DEFAULT_MODEL = "gemini-4-hydrogen-medium"
-DEFAULT_FALLBACK_MODELS = "gemini-3.8-flash-medium"
+DEFAULT_FALLBACK_MODELS = ""
 DEFAULT_UI = "en"
 DEFAULT_WORKERS = 5
 BATCH_SHORT_MAX = 5

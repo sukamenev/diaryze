@@ -35,7 +35,7 @@ If you have a checkout elsewhere, you can put a symlink named `diaryze` in the a
 python3 ./diaryze/diaryze.py --folder Phone/2025 --dry-run
 ```
 
-`--models model-a,model-b` sets the full model chain. Pass one name to use one model. `--model` sets the first model and keeps the configured fallbacks. Diaryze batches short recordings, splits long ones with overlap, and maps timestamps back to the original. Reruns skip transcripts with a matching source hash. An interrupted long recording resumes from saved parts: the checkpoint is tied to the audio hash and part layout and is removed after the transcript is published.
+Diaryze uses `gemini-4-hydrogen-medium` by default. Use `--model` to select the primary model, `--fallback-models` to add fallback models, or `--models model-a,model-b` to set the full chain. Diaryze batches short recordings, splits long ones with overlap, and maps timestamps back to the original. Reruns skip transcripts with a matching source hash. An interrupted long recording resumes from saved parts: the checkpoint is tied to the audio hash and part layout and is removed after the transcript is published.
 
 In the author's runs, **5 hours of Antigravity quota covered roughly 18–26 hours of recorded conversations**. Throughput varies with models, recordings, retries, and worker count.
 

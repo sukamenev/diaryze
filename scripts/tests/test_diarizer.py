@@ -750,7 +750,7 @@ class RuntimeTests(unittest.TestCase):
             self.assertEqual(Path(run.call_args.args[0].root), root)
             self.assertEqual(run.call_args.args[0].subdir, folder)
 
-    # Check the default model fallback chain.
+    # Check that the default model chain uses only Hydrogen.
     def test_cli_default_model_chain(self):
         argv = ["diarize.py", "--dry-run", "--no-faad", "--no-untrunc"]
         with mock.patch("sys.argv", argv), \
@@ -760,7 +760,7 @@ class RuntimeTests(unittest.TestCase):
             cli.main()
         self.assertEqual(
             rw.call_args.args[0].model_chain,
-            ["gemini-4-hydrogen-medium", "gemini-3.8-flash-medium"],
+            ["gemini-4-hydrogen-medium"],
         )
 
     # Check that recorder prompts avoid assumptions about ownership or the number of speakers.
